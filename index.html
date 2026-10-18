@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ОКО-БОГА.СЕРВИС</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+  <style>
+    :root{
+      --bg:#0a0c0e; --panel:#0f1216;
+      --line:#212830; --line2:#161b21;
+      --txt:#aeb7c2; --dim:#5c6773; --faint:#39424c;
+      --sys:#93a1b3; --dbg:#586470; --inf:#6d9dc5; --wrn:#cf9b3d; --err:#d94f43; --ok:#79b37f;
+      --acc:#cf9b3d;
+    }
+    *{margin:0;padding:0;box-sizing:border-box;border-radius:0}
+    html,body{height:100%}
+    body{
+      background:var(--bg); color:var(--txt);
+      font:12px/1.5 "JetBrains Mono",Consolas,monospace;
+      display:flex; flex-direction:column; overflow:hidden;
+    }
+    ::selection{background:var(--acc);color:#000}
+    ::-webkit-scrollbar{width:12px;height:12px}
+    ::-webkit-scrollbar-track{background:var(--bg)}
+    ::-webkit-scrollbar-thumb{background:#242c35;border:3px solid var(--bg)}
+    ::-webkit-scrollbar-thumb:hover{background:#313b47}
+    *{scrollbar-width:auto;scrollbar-color:#242c35 var(--bg)}
+
+    /* верхняя строка */
+    .bar0{
+      display:flex; justify-content:space-between; gap:20px; flex-wrap:wrap;
+      padding:6px 12px; background:var(--panel); border-bottom:1px solid var(--line);
+      font-size:11px; letter-spacing:.04em; white-space:nowrap;
+    }
+    .bar0 b{color:#e8edf3;font-weight:700}
+    .bar0 .sep{color:var(--faint)}
+    .bar0 .r{display:flex;gap:20px;align-items:center}
+    .bar0 .dim{color:var(--dim)}
+    .sq{display:inline-block;width:7px;height:7px;margin-right:6px;vertical-align:1px}
+    .sq.ok{background:var(--ok)} .sq.bad{background:var(--err)}
+
+    /* дамп ключей */
+    .meta{
+      display:flex; flex-wrap:wrap; gap:3px 28px;
+      padding:8px 12px; border-bottom:1px solid var(--line);
+      font-size:11px; white-space:nowrap;
+    }
+    .kv b{color:var(--faint);font-weight:400}
+    .kv span{color:#c9d2dc}
+
+    /* область журнала */
+    .wrap{flex:1;overflow:auto}
+    .sheet{min-width:1024px}
+    .thead{position:sticky;top:0;z-index:2;background:var(--panel)}
+    .sum{
+      display:flex; flex-wrap:wrap; gap:4px 22px; padding:6px 12px;
+      border-bottom:1px solid var(--line); font-size:11px; color:var(--dim);
+    }
+    .sum .n{color:#c9d2dc}
+    .cols,.row{
+      display:grid;
+      grid-template-columns:48px 118px 52px 168px minmax(0,1fr) 132px 148px;
+    }
+    #dump-pdf{
+      font:11px/1 "JetBrains Mono",Consolas,monospace;
+      background:transparent;color:var(--dim);border:1px solid var(--line);
+      padding:3px 9px;cursor:pointer;letter-spacing:.04em;
+    }
+    #dump-pdf:hover{color:var(--acc);border-color:var(--acc)}
+
+    @media print{
+      @page{ size: A4 landscape; margin: 10mm; }
+      *{ -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+
+      html, body{ height:auto; overflow:visible; background:var(--bg); }
+      body{ display:block; }
+
+      #dump-pdf{ display:none; }
+      .cursor{ animation:none; }
+
+      /* снимаем скролл-контейнер — таблица разворачивается целиком */
+      .wrap{ overflow:visible; height:auto; }
+      .sheet{ min-width:0; }
+      .thead{ position:static; }
+
+      /* строки не рвутся между страницами */
+      .row, .bar0, .foot{ break-inside:avoid; page-break-inside:avoid; }
+    }
+    .cols{
+      border-bottom:2px solid var(--line); padding:5px 0;
+      font-size:10px; color:var(--faint); letter-spacing:.08em;
+    }
+    .cols span{padding:0 8px}
+    .cols span+span{border-left:1px solid var(--line2)}
+
+    .row{border-bottom:1px solid var(--line2);font-size:11.5px}
+    .row:hover{background:#12161b}
+    .row span{padding:3px 8px;border-left:1px solid var(--line2)}
+    .row span:first-child{border-left:none}
+    .idx{color:var(--faint);text-align:right}
+    .t{color:#9fb0c0;font-variant-numeric:tabular-nums;white-space:nowrap}
+    .lv{font-weight:700;font-size:10px;letter-spacing:.06em}
+    .L-SYS{color:var(--sys)} .L-DBG{color:var(--dbg)} .L-INF{color:var(--inf)}
+    .L-WRN{color:var(--wrn)} .L-ERR{color:var(--err)}
+    .src{color:var(--dim);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .msg{color:var(--txt);white-space:pre-wrap;word-break:break-word}
+    .itg{white-space:nowrap;font-size:10.5px;letter-spacing:.02em}
+    .I-ok{color:var(--ok)} .I-mid{color:var(--wrn)} .I-low{color:var(--err)} .I-no{color:var(--faint)}
+    .tgs{color:var(--faint);font-size:10.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+    .fatal{padding:14px 12px;color:var(--err);font-size:11.5px;white-space:pre-wrap;line-height:1.7}
+    .fatal .d{color:var(--dim)}
+
+    .none{padding:16px 12px;color:var(--faint)}
+
+    /* нижняя строка */
+    .foot{
+      display:flex; justify-content:space-between; gap:20px;
+      padding:6px 12px; background:var(--panel); border-top:1px solid var(--line);
+      font-size:11px; color:var(--dim); white-space:nowrap; overflow:hidden;
+    }
+    .foot b{color:var(--acc);font-weight:400}
+    .cursor{display:inline-block;width:7px;height:13px;background:var(--acc);
+      vertical-align:-2px;animation:bl 1.1s steps(1) infinite}
+    @keyframes bl{50%{opacity:0}}
+    @media (prefers-reduced-motion:reduce){.cursor{animation:none}}
+  </style>
+</head>
+<body>
+
+<div class="bar0">
+  <div>
+    <b>ОКО-БОГА.СЕРВИС</b>
+    <span class="sep">::</span> <span class="dim" id="b-fw">v?</span>
+    <span class="sep">::</span> <span class="dim">TTY/2</span>
+  </div>
+  <div class="r">
+    <span id="b-link"><span class="sq ok"></span>LINK OK</span>
+    <span class="dim">access=svc-tier2 · действия журналируются</span>
+    <span>T+<span id="b-up">00:00:00.0</span></span>
+    <button id="dump-pdf" type="button">dump → PDF</button>
+  </div>
+</div>
+
+<div class="meta" id="meta"></div>
+
+<div class="wrap">
+  <div class="sheet">
+    <div class="thead">
+      <div class="sum" id="sum"><span>чтение data.json…</span></div>
+      <div class="cols">
+        <span>#</span><span>t+</span><span>lvl</span><span>source</span><span>payload</span><span>int%</span><span>tags</span>
+      </div>
+    </div>
+    <div id="rows"></div>
+    <pre class="fatal" id="fatal" hidden></pre>
+  </div>
+</div>
+
+<div class="foot">
+  <span><b>svc@rgt-0451:/var/optic$</b> tail -f neuron.log <span class="cursor"></span></span>
+  <span id="f-recs">recs=—</span>
+</div>
+
+<script>
+  (function(){
+    "use strict";
+    var $=function(id){return document.getElementById(id)};
+    var CODE={SYS:"SYS",DEBUG:"DBG",INFO:"INF",WARN:"WRN",ERROR:"ERR"};
+    var ORDER=["SYS","DEBUG","INFO","WARN","ERROR"];
+    var KEY=[["MODEL","model"],["UNIT","unit"],["FW","fw"],["SESS","sess"],["MODE","mode"],
+      ["CH","ch"],["BUF","buf","%"],["INT","_int","%"],["OPER","oper"]];
+
+    function pad(n){n=String(n);return n.length<2?"0"+n:n}
+    function tsToMs(ts){
+      var m=/^(\d+):(\d+):(\d+)(?:[.](\d+))?$/.exec(String(ts||"").trim());
+      if(!m)return null;
+      return ((+m[1])*3600+(+m[2])*60+(+m[3]))*1000 + (+((m[4]||"0").padEnd(3,"0").slice(0,3)));
+    }
+    function icls(v){return v>=95?"I-ok":v>=80?"I-mid":"I-low"}
+    function seg(v){
+      var f=Math.round(v/12.5), s="";
+      for(var i=0;i<8;i++) s+= i<f?"▰":"▱";
+      return s;
+    }
+    function el(tag,cls,txt){
+      var e=document.createElement(tag);
+      if(cls)e.className=cls;
+      if(txt!=null)e.textContent=txt;
+      return e;
+    }
+
+    function renderMeta(dev,lastInt){
+      var box=$("meta");
+      KEY.forEach(function(k){
+        var key=k[0], field=k[1], suf=k[2]||"";
+        var v = field==="_int" ? lastInt : dev[field];
+        if(v==null||v==="")return;
+        var w=el("span","kv");
+        w.appendChild(el("b",null,key+"="));
+        w.appendChild(el("span",null,v+suf));
+        box.appendChild(w);
+      });
+    }
+
+    function renderSum(logs){
+      var sum=$("sum"); sum.textContent="";
+      var cnt={}; ORDER.forEach(function(l){cnt[l]=0});
+      logs.forEach(function(e){if(cnt[e.level]!=null)cnt[e.level]++});
+      var t=el("span",null,"recs="); t.appendChild(el("span","n",String(logs.length)));
+      sum.appendChild(t);
+      var letters={SYS:"S",DEBUG:"D",INFO:"I",WARN:"W",ERROR:"E"};
+      ORDER.forEach(function(l){
+        var s=el("span",null,letters[l]+":");
+        s.appendChild(el("span","L-"+CODE[l],String(cnt[l])));
+        sum.appendChild(s);
+      });
+      sum.appendChild(el("span",null,"src=data.json"));
+      sum.appendChild(el("span",null,"mode=RO"));
+    }
+
+    function render(data){
+      var dev=data.device||{}, logs=Array.isArray(data.logs)?data.logs:[];
+      var lastInt=0,lastTs=null;
+      logs.forEach(function(e){if(typeof e.integrity==="number")lastInt=e.integrity});
+      if(logs.length)lastTs=logs[logs.length-1].ts;
+
+      $("b-fw").textContent="v"+(dev.fw||dev.firmware||"?");
+      renderMeta(dev,lastInt);
+      renderSum(logs);
+      $("f-recs").textContent="recs="+logs.length;
+
+      var rows=$("rows");
+      if(!logs.length){
+        rows.appendChild(el("div","none","нет записей · заполните data.json"));
+      }
+      logs.forEach(function(e,i){
+        var lv=CODE[e.level]?e.level:"DEBUG";
+        var r=el("div","row");
+        r.appendChild(el("span","idx",pad(i+1).padStart(4,"0")));
+        r.appendChild(el("span","t",e.ts||"—"));
+        r.appendChild(el("span","lv L-"+CODE[lv],CODE[lv]));
+        r.appendChild(el("span","src",e.source||""));
+        r.appendChild(el("span","msg",e.message||""));
+        var it=el("span","itg");
+        if(typeof e.integrity==="number"){
+          it.classList.add(icls(e.integrity));
+          it.textContent=e.integrity+" "+seg(e.integrity);
+        }else{it.classList.add("I-no");it.textContent="—";}
+        r.appendChild(it);
+        r.appendChild(el("span","tgs",e.tags&&e.tags.length?e.tags.join(","):""));
+        rows.appendChild(r);
+      });
+
+      var base=tsToMs(lastTs),t0=Date.now();
+      if(base!==null){
+        setInterval(function(){
+          var t=base+(Date.now()-t0);
+          var h=pad(Math.floor(t/3600000)),m=pad(Math.floor(t/60000)%60),
+                  s=pad(Math.floor(t/1000)%60),d=Math.floor(t/100)%10;
+          $("b-up").textContent=h+":"+m+":"+s+"."+d;
+        },97);
+      }
+    }
+
+    function fatal(err){
+      var f=$("fatal");
+      f.hidden=false;
+      var reason=(err&&err.message)?err.message:err;
+      f.textContent=
+              "FATAL: data.json не прочитан ("+reason+")\n"+
+              "causes: файл отсутствует · битый JSON · обращение по file://\n";
+      var hint=document.createElement("span");
+      hint.className="d";
+      hint.textContent="hint: $ python -m http.server 8000 → http://localhost:8000";
+      f.appendChild(hint);
+      $("b-link").innerHTML='<span class="sq bad"></span>LINK LOST';
+    }
+    $("dump-pdf").addEventListener("click", function(){ window.print(); });
+    fetch("data.json",{cache:"no-store"})
+            .then(function(r){
+              if(!r.ok)throw new Error("HTTP "+r.status);
+              return r.json();
+            })
+            .then(render)
+            .catch(fatal);
+  })();
+</script>
+</body>
+</html>
